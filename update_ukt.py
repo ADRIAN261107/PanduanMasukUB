@@ -2,6 +2,7 @@
 import requests
 import json
 import re
+import math
 from datetime import date
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin
@@ -18,32 +19,52 @@ ROMAN = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII"]
 
 
 def get_soup(url):
-    response = requests.get(url, headers=HEADERS, timeout=40)
+    response = requests.get(
+        url,
+        headers=HEADERS,
+        timeout=40
+    )
     response.raise_for_status()
     return BeautifulSoup(response.text, "html.parser")
 
 
+def clean_text(text):
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def normalize(text):
-    text = re.sub(r"^program studi\s+", "", text.strip(), flags=re.I)
-    return re.sub(r"[^a-z0-9]", "", text.lower())
+    return re.sub(
+        r"[^a-z0-9]",
+        "",
+        clean_text(text).lower()
+    )
 
 
-def degree_from_text(text):
+def money_value(text):
+    text = clean_text(text)
+
+    # Nominal harus mengandung angka.
+    if not re.search(r"\d", text):
+        return None
+
+    digits = re.sub(r"[^0-9]", "", text)
+
+    return int(digits) if digits else None
+
+
+def detect_degree(text):
     text = text.upper()
 
-    if re.search(r"D\s*III|D3", text):
+    if re.search(r"\bD\s*III\b|\bD3\b", text):
         return "D3"
-    if re.search(r"D\s*IV|D4", text):
+
+    if re.search(r"\bD\s*IV\b|\bD4\b", text):
         return "D4"
+
     if re.search(r"\bS1\b", text):
         return "S1"
 
     return None
-
-
-def money_value(value):
-    digits = re.sub(r"[^0-9]", "", value)
-    return int(digits) if digits else None
 
 
 def get_program_links():
@@ -51,26 +72,36 @@ def get_program_links():
     links = {}
 
     for anchor in soup.find_all("a", href=True):
+
         url = urljoin(BASE_URL, anchor["href"])
-        name = anchor.get_text(" ", strip=True)
 
         if "uang-kuliah-tunggal-ukt" not in url:
             continue
 
+        name = clean_text(anchor.get_text(" ", strip=True))
+
         if not name:
             continue
 
-        row = anchor.find_parent("tr")
-        row_text = row.get_text(" ", strip=True) if row else name
-        degree = degree_from_text(row_text)
+        # Ambil informasi jenjang dari baris daftar prodi.
+        parent_row = anchor.find_parent("tr")
 
-        if url not in links:
-            links[url] = []
+        row_text = (
+            clean_text(parent_row.get_text(" ", strip=True))
+            if parent_row
+            else name
+        )
 
-        links[url].append({
+        degree = detect_degree(row_text)
+
+        # Hanya D3, D4, dan S1 yang diproses.
+        if degree is None:
+            degree = "S1"
+
+        links[url] = {
             "name": name,
-            "degree": degree
-        })
+            "jenjang": degree
+        }
 
     return links
 
@@ -83,49 +114,39 @@ def get_faculty(title):
     )
 
     if match:
-        return re.split(r"\s+[–—-]\s+", match.group(1))[0].strip()
+        return clean_text(match.group(1))
 
     return "Tidak tercantum"
 
 
-def get_degree(prodi, title, source_items):
-    normalized_prodi = normalize(prodi)
-
-    for item in source_items:
-        normalized_name = normalize(item["name"])
-
-        if (
-            normalized_prodi == normalized_name
-            or normalized_prodi in normalized_name
-            or normalized_name in normalized_prodi
-        ):
-            if item["degree"]:
-                return item["degree"]
-
-    degree = degree_from_text(title)
-
-    return degree or "S1"
-
-
-def scrape_programs(url, source_items):
-    soup = get_soup(url)
-
+def extract_program_rows(soup, link_info, url):
     heading = soup.find("h1")
-    title = heading.get_text(" ", strip=True) if heading else ""
+
+    title = (
+        clean_text(heading.get_text(" ", strip=True))
+        if heading
+        else link_info["name"]
+    )
 
     faculty = get_faculty(title)
+    degree = link_info["jenjang"]
+
     results = []
 
     for table in soup.find_all("table"):
-        rows = table.find_all("tr")
 
-        if not rows:
+        table_rows = table.find_all("tr")
+
+        if not table_rows:
             continue
 
+        # Cari baris header kelompok UKT.
         header_index = None
 
-        for index, row in enumerate(rows):
-            header = row.get_text(" ", strip=True).upper()
+        for index, row in enumerate(table_rows):
+            header = clean_text(
+                row.get_text(" ", strip=True)
+            ).upper()
 
             if "KELOMPOK" in header:
                 header_index = index
@@ -134,32 +155,57 @@ def scrape_programs(url, source_items):
         if header_index is None:
             continue
 
-        for row in rows[header_index + 1:]:
+        # Baca seluruh baris setelah header.
+        for row in table_rows[header_index + 1:]:
+
             cells = [
-                cell.get_text(" ", strip=True)
+                clean_text(cell.get_text(" ", strip=True))
                 for cell in row.find_all(["td", "th"])
             ]
 
-            # Delapan kelompok UKT dan satu kolom program studi.
-            if len(cells) < 9:
+            if len(cells) < 8:
                 continue
 
-            prodi = cells[-9]
+            # Temukan seluruh sel yang berisi nominal.
+            numeric_cells = []
+
+            for index, cell in enumerate(cells):
+                amount = money_value(cell)
+
+                if amount is not None:
+                    numeric_cells.append((index, amount))
+
+            # Ambil delapan nominal UKT terakhir.
+            if len(numeric_cells) < 8:
+                continue
+
+            last_eight = numeric_cells[-8:]
+
             amounts = [
-                money_value(value)
-                for value in cells[-8:]
+                amount for index, amount in last_eight
             ]
 
-            if not prodi or len(amounts) != 8:
-                continue
+            first_amount_index = last_eight[0][0]
 
-            if any(value is None for value in amounts):
+            # Nama prodi berada sebelum kolom nominal.
+            name_candidates = [
+                cell for cell in cells[:first_amount_index]
+                if cell and not money_value(cell)
+            ]
+
+            prodi = (
+                name_candidates[-1]
+                if name_candidates
+                else link_info["name"]
+            )
+
+            if len(amounts) != 8:
                 continue
 
             results.append({
                 "prodi": prodi,
                 "fakultas": faculty,
-                "jenjang": get_degree(prodi, title, source_items),
+                "jenjang": degree,
                 "kelompok": amounts,
                 "sumber": url
             })
@@ -168,95 +214,147 @@ def scrape_programs(url, source_items):
 
 
 def main():
+
+    print("Mengakses halaman utama SELMA UB...")
+
     links = get_program_links()
 
-    expected_count = sum(len(items) for items in links.values())
+    print("Jumlah halaman detail ditemukan:", len(links))
 
-    print("Jumlah halaman detail:", len(links))
-    print("Jumlah tautan program studi:", expected_count)
+    if not links:
+        raise RuntimeError(
+            "Tidak ada tautan detail UKT ditemukan."
+        )
 
     hasil = []
     gagal = []
 
-    for url, source_items in links.items():
+    # Kunjungi setiap halaman detail.
+    for number, (url, info) in enumerate(links.items(), start=1):
+
         try:
-            programs = scrape_programs(url, source_items)
+            print(
+                f"[{number}/{len(links)}] Membaca: {info['name']}"
+            )
+
+            soup = get_soup(url)
+
+            programs = extract_program_rows(
+                soup,
+                info,
+                url
+            )
 
             if not programs:
-                raise ValueError("Tidak ada baris UKT yang berhasil dibaca")
+                raise ValueError(
+                    "Tabel UKT delapan kelompok tidak ditemukan."
+                )
 
             hasil.extend(programs)
 
             print(
-                "BERHASIL:",
+                "  BERHASIL:",
                 len(programs),
-                "program studi dari",
-                url
+                "program studi"
             )
 
         except Exception as error:
+
             gagal.append({
+                "nama": info["name"],
+                "jenjang": info["jenjang"],
                 "url": url,
                 "error": str(error)
             })
 
-            print("GAGAL:", url, error)
+            print("  GAGAL:", error)
 
-    # Hilangkan data ganda.
+    # Hilangkan data duplikat.
     unique = {}
 
     for item in hasil:
+
         key = (
             normalize(item["prodi"]),
             normalize(item["fakultas"]),
             item["jenjang"]
         )
+
         unique[key] = item
 
     hasil = list(unique.values())
-    hasil.sort(key=lambda x: (
-        x["fakultas"].lower(),
-        x["prodi"].lower()
-    ))
 
-    print("\nRINGKASAN")
-    print("Tautan program studi:", expected_count)
-    print("Program studi terbaca:", len(hasil))
+    hasil.sort(
+        key=lambda item: (
+            item["fakultas"].lower(),
+            item["prodi"].lower()
+        )
+    )
+
+    # Hitung hasil berdasarkan jenjang.
+    jumlah_jenjang = {
+        "D3": sum(1 for x in hasil if x["jenjang"] == "D3"),
+        "D4": sum(1 for x in hasil if x["jenjang"] == "D4"),
+        "S1": sum(1 for x in hasil if x["jenjang"] == "S1")
+    }
+
+    print("\n========== RINGKASAN ==========")
+    print("Halaman ditemukan:", len(links))
+    print("Prodi berhasil:", len(hasil))
+    print("Prodi D3:", jumlah_jenjang["D3"])
+    print("Prodi D4:", jumlah_jenjang["D4"])
+    print("Prodi S1:", jumlah_jenjang["S1"])
     print("Halaman gagal:", len(gagal))
 
-    # Jangan menimpa dataset lama jika hasil terlalu sedikit.
-    minimum = max(1, int(expected_count * 0.8))
+    # Validasi sebelum dataset lama ditimpa.
+    minimum = max(1, math.ceil(len(links) * 0.8))
+
+    log = {
+        "tanggal": date.today().isoformat(),
+        "jumlah_halaman": len(links),
+        "jumlah_prodi": len(hasil),
+        "jumlah_jenjang": jumlah_jenjang,
+        "halaman_gagal": gagal,
+        "status": "BERHASIL"
+    }
 
     if len(hasil) < minimum:
+
+        log["status"] = "GAGAL_VALIDASI"
+
         with open(LOG_FILE, "w", encoding="utf-8") as file:
-            json.dump({
-                "jumlah_tautan": expected_count,
-                "berhasil": len(hasil),
-                "gagal": gagal,
-                "status": "GAGAL_VALIDASI"
-            }, file, ensure_ascii=False, indent=2)
+            json.dump(
+                log,
+                file,
+                ensure_ascii=False,
+                indent=2
+            )
 
         raise RuntimeError(
-            f"Data hanya {len(hasil)} program studi. "
-            f"Minimal yang diharapkan: {minimum}. "
+            f"Hanya {len(hasil)} prodi berhasil dibaca. "
+            f"Minimal yang diharapkan {minimum}. "
             "Dataset lama tidak ditimpa."
         )
 
     metadata = {
         "source": BASE_URL,
-        "year": "2026",
+        "year": "Mahasiswa baru 2026",
         "regulation": "Peraturan Rektor UB Nomor 118 Tahun 2025",
         "updatedAt": date.today().isoformat(),
-        "method": "Otomatis dari halaman detail SELMA UB"
+        "method": "Pengambilan otomatis halaman detail SELMA UB"
     }
 
+    # Buat dataset JavaScript.
     with open(OUTPUT_FILE, "w", encoding="utf-8") as file:
-        file.write("// Dataset UKT SELMA UB\n")
+
+        file.write("// Dataset UKT SELMA UB\n\n")
+
         file.write(
             "const uktMetaData = "
             + json.dumps(metadata, ensure_ascii=False, indent=2)
             + ";\n\n"
         )
+
         file.write(
             "const uktData = "
             + json.dumps(hasil, ensure_ascii=False, indent=2)
@@ -264,14 +362,14 @@ def main():
         )
 
     with open(LOG_FILE, "w", encoding="utf-8") as file:
-        json.dump({
-            "jumlah_tautan": expected_count,
-            "berhasil": len(hasil),
-            "gagal": gagal,
-            "status": "BERHASIL"
-        }, file, ensure_ascii=False, indent=2)
+        json.dump(
+            log,
+            file,
+            ensure_ascii=False,
+            indent=2
+        )
 
-    print("\nDataset UKT berhasil dibuat.")
+    print("\nDataset UKT berhasil diperbarui.")
 
 
 if __name__ == "__main__":
