@@ -18,7 +18,16 @@
   <div class="controls">
     <input id="searchUKT" type="search" placeholder="Cari program studi..." aria-label="Cari program studi">
     <select id="filterFakultas" aria-label="Filter fakultas"><option value="">Semua fakultas</option></select>
-    <select id="filterJenjang" aria-label="Filter jenjang"><option value="">Semua jenjang</option><option value="S1">Sarjana (S1)</option><option value="D3">Diploma III</option><option value="D4">Diploma IV</option></select>
+    <select id="filterJenjang" aria-label="Filter jenjang">
+  <option value="">Semua jenjang</option>
+  <option value="S1">Sarjana (S1)</option>
+  <option value="D3">Diploma III</option>
+  <option value="D4">Diploma IV</option>
+</select>
+
+<select id="filterKelompok" aria-label="Filter kelompok UKT">
+  <option value="0">Kelompok 1</option>
+</select>
   </div>
   <p id="uktMeta" class="muted" aria-live="polite">Memuat dataset UKT...</p>
   <div class="tablewrap"><table><thead><tr><th>Program Studi</th><th>Fakultas</th><th>Jenjang</th><th>Kelompok</th><th>UKT per Semester</th></tr></thead><tbody id="uktRows"><tr><td colspan="5">Memuat data...</td></tr></tbody></table></div>
