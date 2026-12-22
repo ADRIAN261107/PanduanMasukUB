@@ -1,156 +1,140 @@
-
 (() => {
-  const search = document.getElementById('searchUKT');
-  const faculty = document.getElementById('filterFakultas');
-  const degree = document.getElementById('filterJenjang');
-  const rows = document.getElementById('uktRows');
-  const meta = document.getElementById('uktMeta');
-  const date = document.getElementById('uktSourceDate');
+  "use strict";
 
-  if (
-    typeof uktData === 'undefined' ||
-    !Array.isArray(uktData)
-  ) {
-    rows.innerHTML =
-      '<tr><td colspan="5">Dataset UKT tidak berhasil dimuat. Periksa ukt-data.js.</td></tr>';
+  const byId = (id) => document.getElementById(id);
+  const searchInput = byId("searchUKT");
+  const facultySelect = byId("filterFakultas");
+  const degreeSelect = byId("filterJenjang");
+  const groupSelect = byId("filterKelompok");
+  const rowsContainer = byId("uktRows");
+  const metaElement = byId("uktMeta");
+  const sourceDateElement = byId("uktSourceDate");
 
-    meta.textContent = 'Dataset tidak tersedia.';
+  if (!Array.isArray(window.uktData) || !rowsContainer) {
+    console.error("Data UKT tidak ditemukan. Pastikan ukt-data.js dimuat sebelum ukt.js dan elemen #uktRows tersedia.");
+    if (metaElement) metaElement.textContent = "Data UKT belum dapat dimuat.";
     return;
   }
 
-  const metadata = typeof uktMetaData !== 'undefined'
-    ? uktMetaData
-    : {
-        year: 'Tidak diketahui',
-        updatedAt: 'Tidak diketahui',
-        regulation: 'Periksa sumber resmi SELMA UB'
-      };
+  const data = window.uktData;
+  const formatRupiah = (value) => {
+    if (value === null || value === undefined || value === "") return "Belum tersedia";
+    return new Intl.NumberFormat("id-ID", {
+      style: "currency", currency: "IDR", maximumFractionDigits: 0
+    }).format(value);
+  };
 
-  const money = amount =>
-    new Intl.NumberFormat('id-ID', {
-      style: 'currency',
-      currency: 'IDR',
-      maximumFractionDigits: 0
-    }).format(amount);
+  const normalize = (value) => String(value ?? "").toLocaleLowerCase("id-ID").trim();
 
-  const roman = [
-    'I', 'II', 'III', 'IV',
-    'V', 'VI', 'VII', 'VIII'
-  ];
+  function addOptions(select, values, firstLabel) {
+    if (!select) return;
+    const current = select.value;
+    select.replaceChildren();
+    const first = document.createElement("option");
+    first.value = "";
+    first.textContent = firstLabel;
+    select.appendChild(first);
 
-  // Isi pilihan fakultas secara otomatis.
- const faculties = [
-  ...new Set(
-    uktData
-      .map(item => item.fakultas)
-      .filter(name => name && name !== 'Tidak tercantum')
-  )
-].sort((a, b) => a.localeCompare(b, 'id'));
-
-faculty.replaceChildren(
-  new Option('Semua Fakultas', '')
-);
-
-faculties.forEach(name => {
-  faculty.add(new Option(name, name));
-});
-
-  // Isi pilihan jenjang secara otomatis.
-  const degrees = [
-    ...new Set(
-      uktData
-        .map(item => item.jenjang)
-        .filter(Boolean)
-    )
-  ].sort();
-
-  degree.replaceChildren(
-    new Option('Semua Jenjang', '')
-  );
-
-  degrees.forEach(name => {
-    degree.add(new Option(name, name));
-  });
-
-  function render() {
-    const term = search.value
-      .trim()
-      .toLocaleLowerCase('id-ID');
-
-    const selectedFaculty = faculty.value;
-    const selectedDegree = degree.value;
-
-    const filtered = uktData.filter(item => {
-      const name = (item.prodi || '')
-        .toLocaleLowerCase('id-ID');
-
-      return (
-        name.includes(term) &&
-        (!selectedFaculty ||
-          item.fakultas === selectedFaculty) &&
-        (!selectedDegree ||
-          item.jenjang === selectedDegree)
-      );
+    [...new Set(values)].sort((a, b) => a.localeCompare(b, "id")).forEach((value) => {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = value;
+      select.appendChild(option);
     });
-
-    rows.replaceChildren();
-
-    let count = 0;
-
-    filtered.forEach(item => {
-      (item.kelompok || []).forEach((amount, index) => {
-        if (
-          amount === null ||
-          amount === undefined ||
-          !Number.isFinite(Number(amount))
-        ) return;
-
-        const tr = document.createElement('tr');
-
-        const values = [
-          item.prodi,
-          item.fakultas || '—',
-          item.jenjang || '—',
-          `Kelompok ${roman[index] || index + 1}`,
-          money(Number(amount))
-        ];
-
-        values.forEach(value => {
-          const td = document.createElement('td');
-          td.textContent = value;
-          tr.appendChild(td);
-        });
-
-        rows.appendChild(tr);
-        count++;
-      });
-    });
-
-    if (count === 0) {
-      const tr = document.createElement('tr');
-      const td = document.createElement('td');
-
-      td.colSpan = 5;
-      td.textContent = uktData.length
-        ? 'Program studi tidak ditemukan.'
-        : 'Dataset UKT belum tersedia.';
-
-      tr.appendChild(td);
-      rows.appendChild(tr);
-    }
-
-    meta.textContent =
-      `Menampilkan ${filtered.length} program studi ` +
-      `(${count} kelompok UKT). Tahun sumber: ${metadata.year}.`;
+    if ([...select.options].some((option) => option.value === current)) select.value = current;
   }
 
-  search.addEventListener('input', render);
-  faculty.addEventListener('change', render);
-  degree.addEventListener('change', render);
+  addOptions(facultySelect, data.map(item => item.fakultas), "Semua Fakultas");
+  addOptions(degreeSelect, data.map(item => item.jenjang), "Semua Jenjang");
 
-  date.textContent =
-    `Terakhir diperbarui: ${metadata.updatedAt}. ` +
-    `Dasar tarif: ${metadata.regulation}.`;
+  if (groupSelect) {
+    const selected = groupSelect.value;
+    groupSelect.replaceChildren();
+    const all = document.createElement("option");
+    all.value = "";
+    all.textContent = "Pilih Kelompok UKT";
+    groupSelect.appendChild(all);
+    for (let i = 1; i <= 8; i++) {
+      const option = document.createElement("option");
+      option.value = String(i - 1);
+      option.textContent = `Kelompok ${i}`;
+      groupSelect.appendChild(option);
+    }
+    groupSelect.value = selected || "0";
+  }
+
+  function createCell(text) {
+    const cell = document.createElement("td");
+    cell.textContent = text;
+    return cell;
+  }
+
+  function render() {
+    const query = normalize(searchInput?.value);
+    const faculty = facultySelect?.value || "";
+    const degree = degreeSelect?.value || "";
+    const groupIndex = groupSelect ? Number(groupSelect.value || 0) : 0;
+
+    const filtered = data.filter(item => {
+      const searchable = normalize(`${item.prodi} ${item.fakultas} ${item.jenjang}`);
+      return (!query || searchable.includes(query))
+        && (!faculty || item.fakultas === faculty)
+        && (!degree || item.jenjang === degree);
+    }).sort((a, b) => a.prodi.localeCompare(b.prodi, "id"));
+
+    rowsContainer.replaceChildren();
+
+    if (!filtered.length) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 5;
+      td.textContent = "Program studi tidak ditemukan.";
+      td.className = "ukt-empty";
+      tr.appendChild(td);
+      rowsContainer.appendChild(tr);
+    } else {
+      filtered.forEach(item => {
+        const tr = document.createElement("tr");
+
+        const prodiCell = document.createElement("td");
+        const link = document.createElement("a");
+        link.href = item.sumber;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = item.prodi;
+        link.className = "ukt-prodi-link";
+        prodiCell.appendChild(link);
+        tr.appendChild(prodiCell);
+
+        tr.appendChild(createCell(item.fakultas));
+        tr.appendChild(createCell(item.jenjang));
+
+        const groupCell = createCell(`Kelompok ${groupIndex + 1}`);
+        tr.appendChild(groupCell);
+
+        const amount = Array.isArray(item.kelompok) ? item.kelompok[groupIndex] : null;
+        const amountCell = createCell(formatRupiah(amount));
+        amountCell.className = amount == null ? "ukt-unavailable" : "ukt-amount";
+        tr.appendChild(amountCell);
+
+        rowsContainer.appendChild(tr);
+      });
+    }
+
+    if (metaElement) {
+      metaElement.textContent = `${filtered.length} dari ${data.length} program studi ditampilkan`;
+    }
+  }
+
+  [searchInput, facultySelect, degreeSelect, groupSelect].forEach(element => {
+    if (element) element.addEventListener("input", render);
+    if (element && element.tagName === "SELECT") element.addEventListener("change", render);
+  });
+
+  if (sourceDateElement && window.uktMetaData) {
+    sourceDateElement.textContent =
+      `Data ${window.uktMetaData.year || ""} · Diperbarui ${window.uktMetaData.updatedAt || "-"}`;
+  }
 
   render();
 })();
