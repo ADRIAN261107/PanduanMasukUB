@@ -4,9 +4,6 @@ name: Perbarui dataset UKT SELMA UB
 on:
   workflow_dispatch:
 
-  schedule:
-    - cron: '17 2 * * 1' # Senin, 09.17 WIB
-
 permissions:
   contents: write
 
