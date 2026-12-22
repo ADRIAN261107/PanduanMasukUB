@@ -1,3 +1,4 @@
+
 (() => {
   const search = document.getElementById('searchUKT');
   const faculty = document.getElementById('filterFakultas');
@@ -5,43 +6,151 @@
   const rows = document.getElementById('uktRows');
   const meta = document.getElementById('uktMeta');
   const date = document.getElementById('uktSourceDate');
-  if (!Array.isArray(uktData)) {
-    rows.innerHTML = '<tr><td colspan="5">Dataset UKT tidak berhasil dimuat. Periksa file ukt-data.js.</td></tr>';
+
+  if (
+    typeof uktData === 'undefined' ||
+    !Array.isArray(uktData)
+  ) {
+    rows.innerHTML =
+      '<tr><td colspan="5">Dataset UKT tidak berhasil dimuat. Periksa ukt-data.js.</td></tr>';
+
     meta.textContent = 'Dataset tidak tersedia.';
     return;
   }
-  const money = n => new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n);
-  [...new Set(uktData.map(x => x.fakultas).filter(Boolean))].sort().forEach(name => {
-    const option = document.createElement('option'); option.value = name; option.textContent = name; faculty.appendChild(option);
+
+  const metadata = typeof uktMetaData !== 'undefined'
+    ? uktMetaData
+    : {
+        year: 'Tidak diketahui',
+        updatedAt: 'Tidak diketahui',
+        regulation: 'Periksa sumber resmi SELMA UB'
+      };
+
+  const money = amount =>
+    new Intl.NumberFormat('id-ID', {
+      style: 'currency',
+      currency: 'IDR',
+      maximumFractionDigits: 0
+    }).format(amount);
+
+  const roman = [
+    'I', 'II', 'III', 'IV',
+    'V', 'VI', 'VII', 'VIII'
+  ];
+
+  // Isi pilihan fakultas secara otomatis.
+  const faculties = [
+    ...new Set(
+      uktData
+        .map(item => item.fakultas)
+        .filter(Boolean)
+    )
+  ].sort();
+
+  faculty.replaceChildren(
+    new Option('Semua Fakultas', '')
+  );
+
+  faculties.forEach(name => {
+    faculty.add(new Option(name, name));
   });
+
+  // Isi pilihan jenjang secara otomatis.
+  const degrees = [
+    ...new Set(
+      uktData
+        .map(item => item.jenjang)
+        .filter(Boolean)
+    )
+  ].sort();
+
+  degree.replaceChildren(
+    new Option('Semua Jenjang', '')
+  );
+
+  degrees.forEach(name => {
+    degree.add(new Option(name, name));
+  });
+
   function render() {
-    const term = search.value.trim().toLocaleLowerCase('id-ID');
+    const term = search.value
+      .trim()
+      .toLocaleLowerCase('id-ID');
+
     const selectedFaculty = faculty.value;
     const selectedDegree = degree.value;
-    const filtered = uktData.filter(item =>
-      item.prodi.toLocaleLowerCase('id-ID').includes(term) &&
-      (!selectedFaculty || item.fakultas === selectedFaculty) &&
-      (!selectedDegree || item.jenjang === selectedDegree)
-    );
+
+    const filtered = uktData.filter(item => {
+      const name = (item.prodi || '')
+        .toLocaleLowerCase('id-ID');
+
+      return (
+        name.includes(term) &&
+        (!selectedFaculty ||
+          item.fakultas === selectedFaculty) &&
+        (!selectedDegree ||
+          item.jenjang === selectedDegree)
+      );
+    });
+
     rows.replaceChildren();
+
     let count = 0;
+
     filtered.forEach(item => {
-      (item.kelompok || []).forEach((amount, i) => {
-        if (amount === null || amount === undefined) return;
+      (item.kelompok || []).forEach((amount, index) => {
+        if (
+          amount === null ||
+          amount === undefined ||
+          !Number.isFinite(Number(amount))
+        ) return;
+
         const tr = document.createElement('tr');
-        const values = [item.prodi, item.fakultas, item.jenjang || '—', `Kelompok ${['I','II','III','IV','V','VI','VII','VIII'][i]}`, money(amount)];
-        values.forEach(value => { const td = document.createElement('td'); td.textContent = value; tr.appendChild(td); });
-        rows.appendChild(tr); count++;
+
+        const values = [
+          item.prodi,
+          item.fakultas || '—',
+          item.jenjang || '—',
+          `Kelompok ${roman[index] || index + 1}`,
+          money(Number(amount))
+        ];
+
+        values.forEach(value => {
+          const td = document.createElement('td');
+          td.textContent = value;
+          tr.appendChild(td);
+        });
+
+        rows.appendChild(tr);
+        count++;
       });
     });
-    if (!count) {
-      const tr = document.createElement('tr'); const td = document.createElement('td'); td.colSpan = 5;
-      td.textContent = uktData.length ? 'Program studi tidak ditemukan.' : 'Dataset belum lengkap. Jalankan update_ukt.py untuk mengambil daftar UKT dari SELMA UB.';
-      tr.appendChild(td); rows.appendChild(tr);
+
+    if (count === 0) {
+      const tr = document.createElement('tr');
+      const td = document.createElement('td');
+
+      td.colSpan = 5;
+      td.textContent = uktData.length
+        ? 'Program studi tidak ditemukan.'
+        : 'Dataset UKT belum tersedia.';
+
+      tr.appendChild(td);
+      rows.appendChild(tr);
     }
-    meta.textContent = `Menampilkan ${filtered.length} program studi (${count} kelompok UKT). Tahun sumber: ${uktMetaData.year}.`;
+
+    meta.textContent =
+      `Menampilkan ${filtered.length} program studi ` +
+      `(${count} kelompok UKT). Tahun sumber: ${metadata.year}.`;
   }
-  search.addEventListener('input', render); faculty.addEventListener('change', render); degree.addEventListener('change', render);
-  date.textContent = `Terakhir diperbarui: ${uktMetaData.updatedAt}. Dasar tarif: ${uktMetaData.regulation}.`;
+
+  search.addEventListener('input', render);
+  faculty.addEventListener('change', render);
+  degree.addEventListener('change', render);
+
+  date.textContent =
+    `Terakhir diperbarui: ${metadata.updatedAt}. ` +
+    `Dasar tarif: ${metadata.regulation}.`;
+
   render();
 })();
