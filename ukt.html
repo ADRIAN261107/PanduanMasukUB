@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Pencarian UKT program studi Universitas Brawijaya berdasarkan data resmi SELMA UB.">
+  <title>UKT | Panduan Masuk UB</title><link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html" style="color:white;text-decoration:none">PANDUAN MASUK UB</a>
+  <nav class="nav">
+    <a href="index.html">Beranda</a><a href="timeline.html">Timeline</a><a href="snbp.html">SNBP</a><a href="snbt.html">SNBT</a><a href="mandiri.html">Mandiri UB</a><a href="kuota.html">Daya Tampung</a><a href="ukt.html" aria-current="page">UKT</a>
+  </nav>
+</header>
+<section class="pagehead"><span class="eyebrow">Informasi biaya pendidikan</span><h1>Uang Kuliah Tunggal (UKT)</h1><p>Cari program studi dan lihat nominal UKT untuk setiap kelompok pembayaran berdasarkan data yang dipublikasikan SELMA UB.</p></section>
+<main class="wrap">
+  <div class="notice"><b>Catatan penting:</b> Dataset ini disalin secara berkala dari halaman resmi SELMA UB. Halaman sumber menyebut tarif mahasiswa baru tahun 2026 mengacu pada Peraturan Rektor UB Nomor 118 Tahun 2025. Kelompok UKT yang akhirnya ditetapkan kepada setiap mahasiswa mengikuti proses verifikasi/penetapan UB. UKT berbeda dari IPI.</div>
+  <div class="controls">
+    <input id="searchUKT" type="search" placeholder="Cari program studi..." aria-label="Cari program studi">
+    <select id="filterFakultas" aria-label="Filter fakultas"><option value="">Semua fakultas</option></select>
+    <select id="filterJenjang" aria-label="Filter jenjang"><option value="">Semua jenjang</option><option value="S1">Sarjana (S1)</option><option value="D3">Diploma III</option><option value="D4">Diploma IV</option></select>
+  </div>
+  <p id="uktMeta" class="muted" aria-live="polite">Memuat dataset UKT...</p>
+  <div class="tablewrap"><table><thead><tr><th>Program Studi</th><th>Fakultas</th><th>Jenjang</th><th>Kelompok</th><th>UKT per Semester</th></tr></thead><tbody id="uktRows"><tr><td colspan="5">Memuat data...</td></tr></tbody></table></div>
+  <p class="muted" id="uktFootnote">Nominal ditampilkan sebagaimana tercantum pada sumber SELMA UB. Periksa kembali halaman resmi sebelum mengambil keputusan.</p>
+  <div class="refs"><b>Sumber resmi dan pembaruan</b><ul><li><a href="https://selma.ub.ac.id/ukt/" target="_blank" rel="noopener">SELMA UB – Uang Kuliah Tunggal (UKT)</a></li><li><a href="https://selma.ub.ac.id/ipi/" target="_blank" rel="noopener">SELMA UB – Iuran Pengembangan Institusi (IPI), informasi terpisah</a></li></ul><p id="uktSourceDate" class="muted">Tanggal dataset: belum tersedia.</p></div>
+</main>
+<footer><b>Alumni SMA Negeri 1 Ngawi Angkatan 56</b><br><small>Website informasi independen. Bukan situs resmi Universitas Brawijaya. Selalu periksa pengumuman terbaru dari SELMA UB.</small></footer>
+<script src="ukt-data.js"></script><script src="ukt.js"></script>
+</body></html>
