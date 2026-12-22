@@ -851,7 +851,7 @@ window.uktData = [
     "fakultas": "Fakultas Matematika dan Ilmu Pengetahuan Alam",
     "prodi": "Bioinformatika",
     "kelompok": [
-      null,
+      500000,
       1000000,
       4500000,
       7500000,
