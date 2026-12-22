@@ -39,21 +39,21 @@
   ];
 
   // Isi pilihan fakultas secara otomatis.
-  const faculties = [
-    ...new Set(
-      uktData
-        .map(item => item.fakultas)
-        .filter(Boolean)
-    )
-  ].sort();
+ const faculties = [
+  ...new Set(
+    uktData
+      .map(item => item.fakultas)
+      .filter(name => name && name !== 'Tidak tercantum')
+  )
+].sort((a, b) => a.localeCompare(b, 'id'));
 
-  faculty.replaceChildren(
-    new Option('Semua Fakultas', '')
-  );
+faculty.replaceChildren(
+  new Option('Semua Fakultas', '')
+);
 
-  faculties.forEach(name => {
-    faculty.add(new Option(name, name));
-  });
+faculties.forEach(name => {
+  faculty.add(new Option(name, name));
+});
 
   // Isi pilihan jenjang secara otomatis.
   const degrees = [
